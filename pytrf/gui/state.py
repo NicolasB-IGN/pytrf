@@ -9,19 +9,15 @@ import os
 import time
 import traceback
 from abc import ABC, abstractmethod
-from collections.abc import (
-    Hashable,
-    Iterable,
-    MutableMapping,
-)
+from collections.abc import Callable, Hashable, Iterable, MutableMapping
 from dataclasses import dataclass
-from enum import Enum, Flag, IntFlag, auto
+from enum import Enum, Flag, auto
 from typing import Any, ClassVar, Final, overload
 
 import numpy as np
 import yaml
 
-from pytrf import date, sinex
+from pytrf import date, sinex, webigs
 from pytrf.gui.utils import (
     clear_all_discontinuities,
     find_soln_station,
@@ -35,7 +31,6 @@ from pytrf.io import (
     read_sitelog,
     read_solns,
     read_yaml,
-    sitelog_coord,
     update_solns,
 )
 from pytrf.math import cart2geo
@@ -90,6 +85,31 @@ def call_time_prefix(prefix: str):
 
 
 call_time = call_time_prefix("")
+
+type FetaureFlagListener = Callable[[str], None]
+
+
+class FeatureFlags:
+    webigs_enabled: ClassVar[bool] = True
+
+    _callback: ClassVar[list[FetaureFlagListener]] = []
+
+    @staticmethod
+    def disable(flag_name: str) -> None:
+        if flag_name not in FeatureFlags.__dict__:
+            return
+        if flag_name.startswith("_"):
+            return
+        setattr(FeatureFlags, flag_name, False)
+        for cb in FeatureFlags._callback:
+            try:
+                cb(flag_name)
+            except Exception as e:
+                traceback.print_exception(e)
+
+    @staticmethod
+    def register_flag_modification_listener(cb: FetaureFlagListener) -> None:
+        FeatureFlags._callback.append(cb)
 
 
 class ModelModifier(ABC):
@@ -1470,7 +1490,12 @@ class Station:
             self._deterministic_model.add_sitelog_discontinuities(
                 self.sitelog_parsed_content(), self._model.r.t[0], self._model.r.t[-1]
             )
-            self._load_coseismic_data()
+            if FeatureFlags.webigs_enabled:
+                try:
+                    self._load_coseismic_data()
+                except Exception as e:
+                    traceback.print_exception(e)
+                    FeatureFlags.disable("webigs_enabled")
 
         if self._stochastic_model is None or force:
             self._stochastic_model = StochasticModel.from_model(self._model)
@@ -1847,5 +1872,17 @@ class Project:
         station_codes = self.config.list_timeseries_codes()
         self._stations = []
         for code in station_codes:
-            self._stations.append(Station.from_configuration(code, self.config))
+            try:
+                self._stations.append(Station.from_configuration(code, self.config))
+            except Exception as e:
+                traceback.print_exception(e)
         return self._stations
+
+
+def check_feature_flags():
+    try:
+        webigs.WebIGS().stations()
+    except Exception as e:
+        traceback.print_exception(e)
+        print("Désactivation de webigs (erreur lors du ping)")
+        FeatureFlags.disable("webigs_enabled")

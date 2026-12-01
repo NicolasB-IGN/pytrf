@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMenuBar,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
@@ -51,6 +52,7 @@ from pytrf.gui.state import (
     Discontinuity,
     DiscontinuityElement,
     DiscontinuityType,
+    FeatureFlags,
     GenericOption,
     ModelAndSNXSyncStates,
     ModelFitConfig,
@@ -61,6 +63,7 @@ from pytrf.gui.state import (
     SinusoidalPeriod,
     Station,
     StochasticModel,
+    check_feature_flags,
 )
 from pytrf.gui.tab import DetachableTabView
 
@@ -1597,6 +1600,8 @@ class MainWindow(QMainWindow):
     def __init__(self, initial_path: str | None = None):
         super().__init__()
         self.setWindowTitle("Pytrf UI")
+        FeatureFlags.register_flag_modification_listener(self._on_flag_changed)
+        check_feature_flags()
 
         main_widget = QWidget()
         main_layout = QHBoxLayout()
@@ -1653,18 +1658,23 @@ class MainWindow(QMainWindow):
 
         links_tab = LinksTab()
 
-        station_infos = LazyTabs(
-            [
-                ResidualsTab(),
-                PeriodogramTab(),
-                ModelTab(),
-                SiteLogTab(),
-                links_tab,
-                WebIGSViewTab(),
-                UNRViewTab(),
-                NotesTab(),
-            ]
-        )
+        all_tabs = [
+            ResidualsTab(),
+            PeriodogramTab(),
+            ModelTab(),
+            SiteLogTab(),
+            links_tab,
+        ]
+
+        if FeatureFlags.webigs_enabled:
+            all_tabs.append(WebIGSViewTab())
+
+        all_tabs += [
+            UNRViewTab(),
+            NotesTab(),
+        ]
+
+        station_infos = LazyTabs(all_tabs)
 
         right_layout.addWidget(station_infos)
 
@@ -1726,3 +1736,12 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(main_widget)
         self.setMenuWidget(project_management)
+
+    def _on_flag_changed(self, flag_name: str):
+        if flag_name == "webigs_enabled":
+            box = QMessageBox(
+                QMessageBox.Icon.Warning,
+                "WebIGS",
+                "Données WebIGS désactivé.",
+            )
+            box.open()
