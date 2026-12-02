@@ -1147,7 +1147,7 @@ class Station:
 
     _deterministic_model: DeterministicModel | None = None
     _stochastic_model: StochasticModel | None = None
-    _fit_config: ModelFitConfig
+    _fit_config: ModelFitConfig | None = None
 
     _active: bool = False
     _saved: bool = False
@@ -1206,7 +1206,6 @@ class Station:
         self._discontinuity_path = discontinuity_path
         self._psd_path = psd_path
         self._notes_path = notes_path
-        self._fit_config = ModelFitConfig()
 
     def _read_ts(self) -> ts:
         assert self._ts_path is not None
@@ -1312,8 +1311,7 @@ class Station:
         self._deterministic_model.apply(self._model)
         self._stochastic_model.apply(self._model)
 
-        self._model.fit_iter(**self._fit_config.args())
-        self._model.clean()
+        self._model.fit_iter(**self._fit_config.args(), finalize=False)
         self._saved = False
 
     def save_psd(self):
@@ -1384,6 +1382,8 @@ class Station:
         """
         if self._active:
             return
+        if self._fit_config is None:
+            self._fit_config = ModelFitConfig()
 
         self._active = True
         self._read_notes()
@@ -1604,6 +1604,8 @@ class Station:
         return self._model
 
     def fit_config(self) -> ModelFitConfig:
+        if self._fit_config is None:
+            self._fit_config = ModelFitConfig()
         return self._fit_config
 
     def _update_solns(self):
