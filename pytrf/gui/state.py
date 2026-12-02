@@ -91,6 +91,7 @@ type FetaureFlagListener = Callable[[str], None]
 
 class FeatureFlags:
     webigs_enabled: ClassVar[bool] = True
+    map_enabled: ClassVar[bool] = True
 
     _callback: ClassVar[list[FetaureFlagListener]] = []
 
@@ -1225,7 +1226,7 @@ class Station:
         result.add_sine(per=365.25)
         result.add_sine(per=182.625)
         result.add_vw()
-        result.fit_iter()
+        result.fit_iter(finalize=False)
         return result
 
     def _create_model_from_soln(self) -> model:
@@ -1242,7 +1243,7 @@ class Station:
             fix_tau=True,
             fix_amp=True,
         )
-        m.fit_iter()
+        m.fit_iter(finalize=False)
         return m
 
     def add_discontinuity(self, discontinuity: Discontinuity):
