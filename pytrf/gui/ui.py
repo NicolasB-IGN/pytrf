@@ -1041,8 +1041,11 @@ class LazyTabs(DetachableTabView):
                 continue
             if self._update_states[tab] == self._station:
                 continue
-            tab.set_station(self._station)
-            self._update_states[tab] = self._station
+            try:
+                tab.set_station(self._station)
+                self._update_states[tab] = self._station
+            except Exception as e:
+                traceback.print_exception(e)
 
     def set_station(self, station: Station | None):
         self._station = station
@@ -1713,7 +1716,8 @@ class MainWindow(QMainWindow):
             timeseries_selector_widget.set_project(project)
 
             links_tab.map_widget.reset_map()
-
+            if not FeatureFlags.map_enabled:
+                return
             for station in project.stations():
                 lat, lng, _ = station.position_geographic(False)
 
